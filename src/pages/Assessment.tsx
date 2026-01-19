@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { calculateDeveloperScore, calculatePreConstructionScore, calculateExitStrategyScore, getTotalScore } from '@/lib/scoring';
+import { calculateDeveloperScore, calculatePreConstructionScore, calculateExitStrategyScore, getTotalScore, generateSimulatedMarketData } from '@/lib/scoring';
 import { ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -36,43 +36,159 @@ export default function Assessment() {
   const [gcStatus, setGcStatus] = useState('');
 
   useEffect(() => {
-    if (!authLoading && !user) navigate('/auth?next=/assess');
+    // Add timeout to prevent infinite waiting
+    const timeout = setTimeout(() => {
+      if (!user) {
+        console.warn('Auth loading timeout in Assessment - redirecting to auth');
+        navigate('/auth?next=/assess');
+      }
+    }, 6000);
+    
+    if (!authLoading && !user) {
+      clearTimeout(timeout);
+      navigate('/auth?next=/assess');
+    }
+    
+    return () => clearTimeout(timeout);
   }, [user, authLoading, navigate]);
 
   const handleSubmit = async () => {
-    if (!user) return;
+    if (!user) {
+      toast.error('You must be logged in to generate a score');
+      return;
+    }
+
+    // Validate required fields
+    if (!projectName.trim()) {
+      toast.error('Project name is required');
+      return;
+    }
+    if (!location.trim()) {
+      toast.error('Location is required');
+      return;
+    }
+    if (!assetType) {
+      toast.error('Asset type is required');
+      return;
+    }
+
     setSaving(true);
 
     try {
-      const trackRecord = { priorProjects: parseInt(priorProjects) || 0, budgetPerformance, gcStatus };
+      // Refresh session to ensure it's still valid
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session) {
+        toast.error('Your session has expired. Please log in again.');
+        navigate('/auth?next=/assess');
+        return;
+      }
+      // Parse total cost safely
+      const parsedTotalCost = totalCost 
+        ? parseFloat(totalCost.replace(/[,$]/g, '')) 
+        : null;
+      
+      // Extract data from uploaded files (if any completed analysis)
+      const completedFile = files.find(f => f.status === 'complete' && f.extractedData);
+      const extractedData = completedFile?.extractedData;
+      
+      const trackRecord = { 
+        priorProjects: parseInt(priorProjects) || 0, 
+        budgetPerformance: budgetPerformance || 'na', 
+        gcStatus: gcStatus || 'not_selected' 
+      };
       const developerScore = calculateDeveloperScore(trackRecord);
-      const preConstructionScore = calculatePreConstructionScore({ hasBudget: files.length > 0, hasGcContract: gcStatus === 'signed' });
-      const exitStrategyScore = calculateExitStrategyScore({});
+      
+      // Calculate contingency percentage from extracted data or use default
+      const totalCostValue = parsedTotalCost || extractedData?.totalCost || 0;
+      const contingencyAmount = extractedData 
+        ? (totalCostValue - (extractedData.hardCosts || 0) - (extractedData.softCosts || 0) - (extractedData.landCost || 0))
+        : 0;
+      const contingencyPct = totalCostValue > 0 
+        ? (contingencyAmount / totalCostValue) * 100 
+        : 0;
+      
+      const preConstructionScore = calculatePreConstructionScore({ 
+        hasBudget: files.length > 0, 
+        hasGcContract: gcStatus === 'signed',
+        contingencyPct: contingencyPct || undefined,
+        softCostsReasonable: true, // Default assumption for demo
+        landBasisCompetitive: true, // Default assumption for demo
+        hasLoanTermSheet: false, // Not collected in form
+        ltcRatio: 0.7, // Default assumption
+        hasRateCap: false // Default assumption
+      });
+      
+      // Generate simulated market data based on location and asset type
+      // For MVP/demo: This simulates what real API calls would return
+      const simulatedMarketData = generateSimulatedMarketData(location, assetType);
+      const exitStrategyScore = calculateExitStrategyScore(simulatedMarketData);
+      
       const total = getTotalScore(preConstructionScore, exitStrategyScore, developerScore);
 
-      const { data, error } = await supabase.from('projects').insert({
+      const insertData = {
         user_id: user.id,
-        name: projectName,
-        location,
+        name: projectName.trim(),
+        location: location.trim(),
         asset_type: assetType,
-        total_cost: parseFloat(totalCost.replace(/,/g, '')) || 0,
-        developer_name: user.user_metadata?.full_name || user.email,
+        total_cost: parsedTotalCost,
+        developer_name: user.user_metadata?.full_name || user.email || null,
         prior_projects: parseInt(priorProjects) || 0,
-        budget_performance: budgetPerformance,
-        gc_name: gcName,
-        gc_status: gcStatus,
+        budget_performance: budgetPerformance || null,
+        gc_name: gcName.trim() || null,
+        gc_status: gcStatus || null,
         pre_construction_score: preConstructionScore,
         exit_strategy_score: exitStrategyScore,
         developer_score: developerScore,
         total_score: total,
         status: 'Scored'
-      }).select().single();
+      };
 
-      if (error) throw error;
+      // Insert the project
+      const { data, error } = await supabase
+        .from('projects')
+        .insert(insertData)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase insert error:', error);
+        console.error('Error details:', JSON.stringify(error, null, 2));
+        console.error('Insert data:', JSON.stringify(insertData, null, 2));
+        
+        // Check for RLS recursion error
+        if (error.message?.includes('infinite recursion') || error.message?.includes('recursion')) {
+          throw new Error('Database policy error. Please contact support or try again. If this persists, the database policies may need to be updated.');
+        }
+        
+        throw error;
+      }
+
+      if (!data) {
+        throw new Error('Failed to create project - no data returned');
+      }
+
+      // Verify scores were saved
+      if (data.pre_construction_score === null || data.exit_strategy_score === null || data.developer_score === null) {
+        console.warn('Warning: Some scores may not have been saved correctly', data);
+      }
+
       toast.success('Assessment complete!');
       navigate(`/results/${data.id}`);
     } catch (error: any) {
-      toast.error(error.message);
+      console.error('Error submitting assessment:', error);
+      console.error('Full error object:', error);
+      
+      let errorMessage = 'Failed to generate score. Please try again.';
+      
+      if (error?.message) {
+        errorMessage = error.message;
+      } else if (error?.error_description) {
+        errorMessage = error.error_description;
+      } else if (typeof error === 'string') {
+        errorMessage = error;
+      }
+      
+      toast.error(errorMessage);
     } finally {
       setSaving(false);
     }

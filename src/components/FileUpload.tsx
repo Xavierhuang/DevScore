@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Upload, File, Check, Loader2, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,11 @@ export function FileUpload({ onFilesChange }: FileUploadProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
+  // Sync files state to parent component via useEffect to avoid updating during render
+  useEffect(() => {
+    onFilesChange(files);
+  }, [files, onFilesChange]);
+
   const simulateAnalysis = (file: UploadedFile) => {
     // Simulate uploading
     setTimeout(() => {
@@ -40,13 +45,9 @@ export function FileUpload({ onFilesChange }: FileUploadProps) {
           landCost: 4200000
         };
         
-        setFiles(prev => {
-          const updated = prev.map(f => 
-            f.name === file.name ? { ...f, status: 'complete' as const, extractedData } : f
-          );
-          onFilesChange(updated);
-          return updated;
-        });
+        setFiles(prev => prev.map(f => 
+          f.name === file.name ? { ...f, status: 'complete' as const, extractedData } : f
+        ));
       }, 2000);
     }, 1000);
   };
@@ -83,11 +84,7 @@ export function FileUpload({ onFilesChange }: FileUploadProps) {
   };
 
   const removeFile = (fileName: string) => {
-    setFiles(prev => {
-      const updated = prev.filter(f => f.name !== fileName);
-      onFilesChange(updated);
-      return updated;
-    });
+    setFiles(prev => prev.filter(f => f.name !== fileName));
   };
 
   const formatFileSize = (bytes: number) => {

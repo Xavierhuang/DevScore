@@ -93,6 +93,74 @@ export function getTotalScore(preConstruction: number, exitStrategy: number, dev
   return preConstruction + exitStrategy + developer;
 }
 
+/**
+ * Generate simulated market data based on location and asset type
+ * For MVP/demo purposes - simulates what real API calls would return
+ */
+export function generateSimulatedMarketData(location: string, assetType: string): Partial<ProjectData> {
+  // Extract city/state from location string
+  const locationLower = location.toLowerCase();
+  
+  // Simulate market conditions based on location
+  // Major metros get better scores, smaller cities get worse
+  const isMajorMetro = locationLower.includes('denver') || 
+                       locationLower.includes('seattle') || 
+                       locationLower.includes('austin') ||
+                       locationLower.includes('denver') ||
+                       locationLower.includes('portland') ||
+                       locationLower.includes('nashville');
+  
+  // Simulate competing supply (units under construction)
+  // Major metros: moderate supply, smaller cities: lower supply
+  const competingSupply = isMajorMetro 
+    ? Math.floor(Math.random() * 1500) + 800  // 800-2300 units
+    : Math.floor(Math.random() * 600) + 200;  // 200-800 units
+  
+  // Simulate rent growth (%)
+  // Major metros: 3-5%, smaller cities: 2-4%
+  const rentGrowth = isMajorMetro
+    ? Math.random() * 2 + 3  // 3-5%
+    : Math.random() * 2 + 2;  // 2-4%
+  
+  // Simulate vacancy rate (%)
+  // Major metros: 4-7%, smaller cities: 5-9%
+  const vacancyRate = isMajorMetro
+    ? Math.random() * 3 + 4  // 4-7%
+    : Math.random() * 4 + 5;  // 5-9%
+  
+  // Simulate employment growth (%)
+  // Major metros: 2-4%, smaller cities: 1-3%
+  const employmentGrowth = isMajorMetro
+    ? Math.random() * 2 + 2  // 2-4%
+    : Math.random() * 2 + 1;  // 1-3%
+  
+  // Simulate population growth (%)
+  // Major metros: 1-3%, smaller cities: 0.5-2%
+  const populationGrowth = isMajorMetro
+    ? Math.random() * 2 + 1  // 1-3%
+    : Math.random() * 1.5 + 0.5;  // 0.5-2%
+  
+  // Target demographic growing (young professionals in major metros)
+  const targetDemoGrowing = isMajorMetro;
+  
+  // Interest rate environment (simulate current conditions)
+  const interestRateEnvironment = 'rising'; // Current market condition
+  
+  // Cap rate assumptions (multifamily typically more optimistic)
+  const capRateAssumptionsOptimistic = assetType.toLowerCase().includes('multifamily');
+  
+  return {
+    competingSupply,
+    rentGrowth,
+    vacancyRate,
+    employmentGrowth,
+    populationGrowth,
+    targetDemoGrowing,
+    interestRateEnvironment,
+    capRateAssumptionsOptimistic
+  };
+}
+
 export function getRiskLevel(score: number): { label: string; color: string; bgColor: string; icon: string } {
   if (score <= 5) {
     return { label: 'Low Risk', color: 'text-emerald-700', bgColor: 'risk-badge-low', icon: '✅' };
@@ -101,7 +169,7 @@ export function getRiskLevel(score: number): { label: string; color: string; bgC
   } else if (score <= 11) {
     return { label: 'Moderate-High Risk', color: 'text-orange-700', bgColor: 'risk-badge-high', icon: '⚠️' };
   } else {
-    return { label: 'High Risk', color: 'text-red-700', bgColor: 'risk-badge-critical', icon: '🔴' };
+    return { label: 'High Risk', color: 'text-teal-700', bgColor: 'risk-badge-critical', icon: '🔴' };
   }
 }
 

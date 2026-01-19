@@ -23,7 +23,16 @@ export default function Auth() {
   const nextUrl = searchParams.get('next') || '/dashboard';
 
   useEffect(() => {
-    if (user) navigate(nextUrl);
+    if (user) {
+      navigate(nextUrl);
+    } else {
+      // Clear form when user is signed out (for account switching)
+      setEmail('');
+      setPassword('');
+      setFullName('');
+      setUserType('developer');
+      setLoading(false);
+    }
   }, [user, navigate, nextUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {

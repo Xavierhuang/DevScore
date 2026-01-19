@@ -9,6 +9,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Assessment from "./pages/Assessment";
 import Results from "./pages/Results";
+import Analytics from "./pages/Analytics";
+import ShareLink from "./pages/ShareLink";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -19,7 +21,12 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
+        <BrowserRouter
+          future={{
+            v7_startTransition: true,
+            v7_relativeSplatPath: true,
+          }}
+        >
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
@@ -27,6 +34,8 @@ const App = () => (
             <Route path="/assess" element={<Assessment />} />
             <Route path="/results/:id" element={<Results />} />
             <Route path="/deal/:id" element={<Results />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/share/:id" element={<ShareLink />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
